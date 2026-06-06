@@ -948,10 +948,16 @@ class LanguageEngine:
 # ====================================================
 
 class CFVision:
-    """Non-neural vision subsystem using simple image parsing and symbolic shape features."""
+    """Hybrid vision subsystem using symbolic parsing and light neural backbone."""
 
     def __init__(self, graph: ConceptGraph) -> None:
         self.graph = graph
+        self.neural_backbone = None
+        try:
+            from src.vision.neural_vision import NeuralVision
+            self.neural_backbone = NeuralVision()
+        except ImportError:
+            pass
 
     def analyze_image(self, path: str) -> Dict[str, Any]:
         pixels, width, height = self._read_portable_image(path)
@@ -959,6 +965,8 @@ class CFVision:
         edges = self._edge_map(gray, width, height)
         regions = self._regions(edges, width, height)
         objects: List[SceneObject] = []
+        
+        # 1. Symbolic Feature Extraction
         for i, bbox in enumerate(regions[:20]):
             x1, y1, x2, y2 = bbox
             area = max(1, (x2 - x1 + 1) * (y2 - y1 + 1))
@@ -978,17 +986,33 @@ class CFVision:
             )
             objects.append(obj)
             self.graph.add_concept(obj.label, type="vision_object", properties=obj.attributes, evidence={"source": "vision", "path": path})
+        
+        # 2. Neural Backbone Perception
+        neural_concepts = []
+        if self.neural_backbone:
+            neural_features = self.neural_backbone.perceive(path)
+            for nf in neural_features:
+                concept_name = f"VISUAL_CONCEPT_{nf['feature_id']}"
+                neural_concepts.append({"name": concept_name, "confidence": nf['confidence']})
+                self.graph.add_concept(concept_name, type="neural_feature", properties={"confidence": nf['confidence']})
+        
         scene_name = f"SCENE_{Path(path).stem}"
         self.graph.add_concept(scene_name, type="scene", properties={"width": width, "height": height})
+        
         for obj in objects:
             self.graph.add_relationship(scene_name, obj.label, "CONTAINS", strength=1.0, confidence=0.6)
+        for nc in neural_concepts:
+            self.graph.add_relationship(scene_name, nc['name'], "REPRESENTS", strength=nc['confidence']/100.0, confidence=0.8)
+            
         return {
             "path": path,
             "width": width,
             "height": height,
             "objects": [dataclasses.asdict(o) for o in objects],
+            "neural_concepts": neural_concepts,
             "relationships": [{"source": scene_name, "relationship": "CONTAINS", "destination": o.label} for o in objects],
         }
+
 
     def _read_portable_image(self, path: str) -> Tuple[List[Tuple[int, int, int]], int, int]:
         with open(path, "rb") as f:
@@ -1119,19 +1143,25 @@ class CFML:
 class Trainer:
     """Dataset trainer that maps common LLM dataset formats into CFN-native learning."""
 
-    def __init__(self, graph: ConceptGraph) -> None:
+    def __init__(self, graph: ConceptGraph, language_engine: Optional[Any] = None) -> None:
         self.graph = graph
         self.learner = SymbolicLearner(graph)
         self.memory = MemoryEngine(graph)
+        self.language_engine = language_engine
 
     def train_text(self, text: str, epochs: int = 1, source: str = "text") -> Dict[str, Any]:
         totals = collections.Counter()
         for epoch in range(epochs):
+            # Self-learning: The language layer also learns from the text to improve its Markov and PCFG models
+            if hasattr(self, 'language_engine') and self.language_engine.fluidity:
+                self.language_engine.fluidity.train_markov(text)
+            
             stats = self.learner.learn_text(text, source=f"{source}:epoch{epoch + 1}")
             totals.update(stats)
         RuleDiscoveryEngine(self.graph).discover()
         self.memory.resolve_conflicts()
         return dict(totals)
+
 
     def train_file(
         self,
@@ -1176,16 +1206,30 @@ class Trainer:
             return record
         if not isinstance(record, dict):
             return json.dumps(record, ensure_ascii=False)
-        # Alpaca
+        
+        # Enhanced dataset compatibility
+        # 1. Alpaca
         if {"instruction", "output"} & set(record):
-            return " ".join(str(record.get(k, "")) for k in ["instruction", "input", "output"])
-        # ChatML / ShareGPT style
+            return f"Instruction: {record.get('instruction', '')} Input: {record.get('input', '')} Output: {record.get('output', '')}"
+        
+        # 2. ShareGPT / ChatML
         if "messages" in record and isinstance(record["messages"], list):
-            return " ".join(str(m.get("content", "")) for m in record["messages"] if isinstance(m, dict))
+            return " ".join(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in record["messages"] if isinstance(m, dict))
+        
         if "conversations" in record and isinstance(record["conversations"], list):
-            return " ".join(str(m.get("value", m.get("content", ""))) for m in record["conversations"] if isinstance(m, dict))
-        # GRPO-ish records often have prompt/completion/reward fields.
+            return " ".join(f"{m.get('from', 'human')}: {m.get('value', '')}" for m in record["conversations"] if isinstance(m, dict))
+            
+        # 3. OpenAssistant / LLaMA-style
+        if "text" in record:
+            return str(record["text"])
+            
+        # 4. GSM8K / Math datasets
+        if "question" in record and "answer" in record:
+            return f"Question: {record['question']} Answer: {record['answer']}"
+            
+        # Fallback for generic dicts
         return " ".join(str(v) for v in record.values() if isinstance(v, (str, int, float)))
+
 
 
 # ====================================================
@@ -1197,10 +1241,12 @@ class CFN:
 
     def __init__(self, graph: Optional[ConceptGraph] = None) -> None:
         self.graph = graph or ConceptGraph()
-        self.trainer = Trainer(self.graph)
         self.reasoner = ReasoningEngine(self.graph)
+        self.language_engine = LanguageEngine(self.graph)
+        self.trainer = Trainer(self.graph, language_engine=self.language_engine)
         self.memory = MemoryEngine(self.graph)
         self.vision = CFVision(self.graph)
+
 
     def train_text(self, text: str, epochs: int = 1, source: str = "api") -> Dict[str, Any]:
         return self.trainer.train_text(text, epochs=epochs, source=source)
@@ -1208,8 +1254,19 @@ class CFN:
     def train_dataset(self, path: str, epochs: int = 1, batch_size: int = 32, learning_rate: float = 1.0, workers: int = 1) -> Dict[str, Any]:
         return self.trainer.train_file(path, epochs, batch_size, learning_rate, workers)
 
-    def ask(self, prompt: str, cycles: int = 3) -> str:
-        return self.reasoner.reason(prompt, cycles=cycles, expose_internal=False).answer
+    def ask(self, prompt: str, cycles: int = 3, include_thinking: bool = False) -> str:
+        # 1. Internal Thinking
+        thinking_output = ""
+        if include_thinking and self.tool_engine:
+            context = ", ".join(list(self.graph.nodes.keys())[:10])
+            thinking_output = self.tool_engine.think(prompt, context) + "\n"
+            
+        # 2. Reasoning
+        result = self.reasoner.reason(prompt, cycles=cycles, expose_internal=False)
+        
+        # 3. Language Construction (via internal reasoning engine's answer)
+        return f"{thinking_output}{result.answer}"
+
 
     def reason(self, prompt: str, cycles: int = 3) -> ReasoningResult:
         return self.reasoner.reason(prompt, cycles=cycles, expose_internal=True)

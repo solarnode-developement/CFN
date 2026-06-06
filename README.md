@@ -67,6 +67,12 @@ cfn.save("model.cfml")
 *   **Stochastic Lexical Selector**: Uses statistical collocations to select contextually appropriate word variants.
 *   **Symbolic Reasoning**: Transparent, traceable reasoning chains based on a persistent concept graph.
 *   **Zero-Shot Learning**: Instantaneous graph insertion of new facts without iterative training.
+*   **Self-Learning Language Layer**: The system learns linguistic patterns and vocabulary directly from training data to improve its own generation.
+*   **Universal Dataset Compatibility**: Native support for Alpaca, ShareGPT, ChatML, and standard math/reasoning datasets.
+*   **Hybrid Vision Backbone**: Combines symbolic shape analysis with a lightweight neural backbone (MobileNetV3) for high-level visual concept recognition.
+*   **Tool-Calling & Thinking**: Support for internal reasoning chains within `<think>` tags and a dedicated engine for executing external tools.
+*   **OpenAI-Compatible API**: A FastAPI-based layer that allows CFN to be used as a drop-in replacement for LLMs in existing applications.
+
 
 ## Design Principle
 
