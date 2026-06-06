@@ -837,13 +837,16 @@ class LanguageEngine:
         # Initialize Fluidity Engine components
         self.fluidity = None
         self.generators = {}
+        self.polisher = None
         try:
             from src.language.fluidity_engine import FluidityEngine
             from src.language.rhetorical_generators import (
                 CreativeWritingGenerator, MathGenerator, ReasoningGenerator,
                 DataAnalysisGenerator, CodingGenerator
             )
+            from src.language.neural_polisher import TinyPolisher
             self.fluidity = FluidityEngine()
+            self.polisher = TinyPolisher()
             self.generators = {
                 "explanation": CreativeWritingGenerator(self.fluidity),
                 "story": CreativeWritingGenerator(self.fluidity),
@@ -872,7 +875,11 @@ class LanguageEngine:
         # Use domain-specific generator if available
         generator = self.generators.get(intent)
         if generator:
-            return generator.generate(focus, parsed_facts)
+            raw_text = generator.generate(focus, parsed_facts)
+            # Apply linguistic polishing if enabled
+            if self.polisher:
+                return self.polisher.polish(raw_text)
+            return raw_text
 
         # Fallback to legacy methods if generators are not loaded
         if intent == "instruction":

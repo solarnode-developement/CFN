@@ -61,7 +61,7 @@ cfn.save("model.cfml")
 
 ## Key Features
 
-*   **Advanced Non-Neural Fluidity Engine**: Employs Markov models, PCFGs, and discourse transitions to achieve LLM-like nuance without neural networks.
+*   **Hybrid Fluidity Engine**: Combines advanced symbolic construction (Markov, PCFG, Discourse Schemas) with an **Extremely Light Neural Polisher** (T5-small) for grammatical refinement and linguistic nuance.
 *   **Intent-Aware Construction**: Automatically detects task intent and applies domain-specific rhetorical strategies.
 *   **Discourse Schema Engine**: Applies structured schemas (e.g., Narrative Arc, Analytical Thesis) to ensure logical flow in complex outputs.
 *   **Stochastic Lexical Selector**: Uses statistical collocations to select contextually appropriate word variants.
