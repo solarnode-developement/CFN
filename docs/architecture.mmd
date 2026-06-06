@@ -1,0 +1,18 @@
+flowchart TD
+    Input[User Input] --> Extract[Concept Extraction]
+    Extract --> Graph[Concept Graph Engine]
+    Graph --> Field[Transient Concept Field]
+    Field --> Propagate[Activation Propagation\nDecay + Inhibition + Reinforcement]
+    Propagate --> Reason[Reasoning Engine]
+    Graph --> Rules[Rule Discovery Engine]
+    Rules --> Reason
+    Graph --> Memory[Long-Term Memory Engine]
+    Memory --> Graph
+    Reason --> Plan[Semantic Plan]
+    Plan --> Language[Language Construction Engine]
+    Language --> Response[Response]
+    Dataset[Datasets and Text] --> Learner[Symbolic Learning Engine]
+    Learner --> Graph
+    Image[PGM/PPM Image] --> Vision[CFVision Engine]
+    Vision --> Graph
+    Graph <--> CFML[CFML Binary Model]

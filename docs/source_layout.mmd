@@ -1,0 +1,12 @@
+flowchart LR
+    CFN[cfn.py\nSingle-file reference] --> API[src/api]
+    CFN --> Graph[src/graph]
+    CFN --> Reasoning[src/reasoning]
+    CFN --> Training[src/training]
+    CFN --> Memory[src/memory]
+    CFN --> Language[src/language]
+    CFN --> Vision[src/vision]
+    CFN --> CFML[src/cfml]
+    Tests[tests] --> CFN
+    Benchmarks[benchmarks] --> CFN
+    Examples[examples] --> CFN
